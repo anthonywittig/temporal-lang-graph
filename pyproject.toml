@@ -1,0 +1,21 @@
+[project]
+name = "temporal-lang-graph"
+version = "0.1.0"
+description = "POC: durable LangGraph agents on Temporal"
+requires-python = ">=3.10"
+dependencies = [
+    "temporalio>=1.32.0",
+    "langgraph>=1.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+]
+
+[tool.setuptools]
+packages = ["poc"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
