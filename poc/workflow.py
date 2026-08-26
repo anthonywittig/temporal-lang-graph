@@ -1,4 +1,4 @@
-"""The Temporal workflow that durably executes a LangGraph graph.
+r"""The Temporal workflow that durably executes a LangGraph graph.
 
 The split of responsibilities:
 
@@ -43,7 +43,12 @@ RETRY = RetryPolicy(
     backoff_coefficient=2.0,
     maximum_attempts=5,
 )
-ACTIVITY_TIMEOUT = timedelta(seconds=30)
+# A local qwen3:14b call can take minutes on CPU; budget generously.
+ACTIVITY_TIMEOUT = timedelta(minutes=10)
+
+# The grader is a real model now, so cap how many times a needs_more verdict
+# may loop the graph back to research.
+MAX_REVISIONS = 2
 
 
 class ResearchState(TypedDict, total=False):
@@ -95,11 +100,16 @@ async def grade_node(state: ResearchState) -> ResearchState:
         start_to_close_timeout=ACTIVITY_TIMEOUT,
         retry_policy=RETRY,
     )
+    verdict = out.verdict
+    # A needs_more verdict without a follow-up topic would just re-research
+    # the same topics; treat it as sufficient instead.
+    if verdict == "needs_more" and not out.followup_topic:
+        verdict = "sufficient"
     update: ResearchState = {
-        "verdict": out.verdict,
+        "verdict": verdict,
         "revision": state.get("revision", 0) + 1,
     }
-    if out.verdict == "needs_more" and out.followup_topic:
+    if verdict == "needs_more":
         update["topics"] = [out.followup_topic]
     return update
 
@@ -118,7 +128,12 @@ async def write_node(state: ResearchState) -> ResearchState:
 # Temporal's deterministic workflow event loop does not implement. Every node
 # and router in a workflow-hosted graph therefore has to be an async def.
 async def route_after_grade(state: ResearchState) -> str:
-    return "research" if state.get("verdict") == "needs_more" else "write"
+    if (
+        state.get("verdict") == "needs_more"
+        and state.get("revision", 0) < MAX_REVISIONS
+    ):
+        return "research"
+    return "write"
 
 
 def build_graph():
