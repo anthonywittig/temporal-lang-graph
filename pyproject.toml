@@ -6,6 +6,7 @@ requires-python = ">=3.10"
 dependencies = [
     "temporalio>=1.32.0",
     "langgraph>=1.0.0",
+    "httpx>=0.27",
 ]
 
 [dependency-groups]
